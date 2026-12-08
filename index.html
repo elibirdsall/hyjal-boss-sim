@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyjal Boss Drills</title>
+<meta name="claude:search" content="An interactive raid trainer for the 13 Hyjal Summit bosses of WoW: Forever. You steer a ranged raider around a top-down arena for 30 seconds per boss, dodging telegraphed cones, pools, black holes and chain lightning, then get a graded debrief. Dark night-elf forest look with glowing spell telegraphs, like a raid-mechanics practice game or a boss-dance simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a raid leader's practice dummy: urgent callouts, calm debriefs
+   IDEA: a moonlit Hyjal clearing seen from above, like a boss-mod overlay
+   PICTURE: the arena canvas itself, with glowing telegraphs and your raider
+   COLOUR and TYPE: night forest green, moon violet support, ember for danger; Cinzel + Nunito Sans
+   LAYOUT: boss rail, arena, brief panel; stacks to rail, arena, brief on narrow screens */
+:root{color-scheme:dark;--bg:#0b1410;--panel:#122019;--panel2:#18291f;--line:#264033;--ink:#e9f1ec;--mute:#97ad9f;--moon:#b1a4ff;--ember:#ff8a3d;--good:#6fdc7a;--bad:#ff6b5a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:radial-gradient(900px 500px at 15% -10%,rgba(177,164,255,.13),transparent 60%),var(--bg);color:var(--ink);font:16px/1.55 'Nunito Sans',system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;font-weight:700;line-height:1.05;margin:0;text-wrap:balance}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--moon);outline-offset:2px}
+kbd{font:700 12px 'Nunito Sans',sans-serif;background:#0b1410;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 6px;color:var(--ink)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{max-width:1420px;margin:0 auto;padding:22px 16px 14px;display:flex;flex-wrap:wrap;gap:6px 24px;align-items:end;justify-content:space-between}
+.top h1{font-size:clamp(26px,3.2vw,38px)}
+.top h1 span{color:var(--moon)}
+.top p{margin:0;color:var(--mute);max-width:640px;font-size:15px}
+.app{max-width:1420px;margin:0 auto;padding:0 16px 32px;display:grid;grid-template-columns:210px minmax(0,1fr) 320px;gap:16px;align-items:start}
+.list{display:flex;flex-direction:column;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px}
+.list button{display:grid;grid-template-columns:30px minmax(0,1fr) auto;align-items:center;gap:6px;text-align:left;background:none;border:1px solid transparent;border-radius:9px;padding:8px 8px;min-height:44px;font-size:14px;font-weight:600;color:var(--mute)}
+.list button:hover{background:var(--panel2);color:var(--ink)}
+.list button.on{background:var(--panel2);border-color:var(--moon);color:var(--ink)}
+.list .n{font:700 12px 'Nunito Sans';color:var(--moon)}
+.list .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gr{font:800 12px 'Nunito Sans';min-width:22px;text-align:center;border-radius:6px;padding:1px 5px;background:#0b1410;color:var(--mute)}
+.gr.S{color:#16110a;background:#ffd36b}.gr.A{color:#0b1410;background:var(--good)}.gr.B{color:#0b1410;background:#8fdcff}.gr.C{color:#0b1410;background:#c9b6ff}.gr.F{color:#fff;background:#7a2a22}
+@media(max-width:1100px){.app{grid-template-columns:minmax(0,1fr)}.list{flex-direction:row;overflow-x:auto;scroll-snap-type:x proximity}.list button{flex:none;width:170px;scroll-snap-align:start}}
+</style>
+<header class="top">
+  <h1>Hyjal Summit <span>boss drills</span></h1>
+  <p>Thirty seconds per boss. You play a ranged raider: read the brief, then dodge each boss's mechanics in the arena. You only deal damage while standing still, so don't just run around.</p>
+</header>
+<div class="app">
+<nav class="list" id="list" aria-label="Bosses"></nav>
+
+<style>
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.hud{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}
+.timer{font:700 22px Cinzel,serif;min-width:92px;color:var(--ink);font-variant-numeric:tabular-nums}
+.timer small{font:600 13px 'Nunito Sans';color:var(--mute)}
+.bar{position:relative;height:26px;border-radius:7px;background:#0b1410;border:1px solid var(--line);overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;width:0;background:linear-gradient(90deg,#2f9e55,var(--good))}
+.bar.cast i{background:linear-gradient(90deg,#b8551d,var(--ember))}
+.bar span{position:relative;display:block;padding:0 9px;font:700 13px/24px 'Nunito Sans';white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px #000}
+.field{position:relative;width:min(100%,calc(100vh - 230px));min-width:280px;aspect-ratio:1;margin:0 auto;border-radius:12px;overflow:hidden;background:#0a120e;touch-action:none}
+.field canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.callout{position:absolute;left:50%;top:5%;transform:translate(-50%,-8px);max-width:88%;text-align:center;font:700 clamp(14px,2.2vw,19px)/1.25 'Nunito Sans';padding:8px 16px;border-radius:10px;background:rgba(10,16,13,.86);border:1px solid var(--ember);color:#ffd2b3;opacity:0;transition:opacity .15s,transform .15s;pointer-events:none}
+.callout.show{opacity:1;transform:translate(-50%,0)}
+.callout.info{border-color:var(--moon);color:#dcd5ff}.callout.good{border-color:var(--good);color:#c8f5cd}.callout.bad{border-color:var(--bad);color:#ffc9c2}
+.sub{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between}
+.chips{display:flex;flex-wrap:wrap;gap:6px;min-height:28px;align-items:center}
+.chip{font:700 12.5px 'Nunito Sans';padding:3px 9px;border-radius:999px;background:var(--panel2);border:1px solid var(--line);white-space:nowrap}
+.chip.cast{border-color:var(--good);color:#c8f5cd}.chip.cc{border-color:var(--bad);color:#ffc9c2}.chip.dot{border-color:var(--moon);color:#dcd5ff}
+.up{font-size:14px;color:var(--mute)}.up b{color:var(--ink);font-variant-numeric:tabular-nums}
+.act{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-weight:800}
+.act:active{background:#264033}
+.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:4%;background:rgba(7,12,9,.84);backdrop-filter:blur(2px)}
+.ov[hidden]{display:none}
+.card{width:min(100%,460px);max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px 22px}
+.card h2{font-size:clamp(22px,3vw,30px)}
+.card .meta{color:var(--moon);font-size:13px;font-weight:700;margin:6px 0 12px}
+.card ol,.card ul{margin:0 0 14px;padding-left:20px}.card li{margin:4px 0}
+.card .ctl{font-size:13px;color:var(--mute);margin-bottom:14px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.go{min-height:44px;padding:0 20px;border-radius:10px;border:0;background:var(--moon);color:#120f24;font-weight:800}
+.go.alt{background:var(--panel2);color:var(--ink);border:1px solid var(--line)}
+.res{display:flex;gap:16px;align-items:center;margin-bottom:12px}
+.big{font:700 54px/1 Cinzel,serif;width:76px;height:76px;display:grid;place-items:center;border-radius:14px;flex:none}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;font-size:14px;margin:0 0 12px}
+.stats div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0}
+.stats b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.miss li{font-size:14px}.miss time{color:var(--ember);font-weight:800;margin-right:6px;font-variant-numeric:tabular-nums}
+.clean{color:var(--good);font-weight:700;margin:0 0 14px}
+.card .btns{position:sticky;bottom:-20px;background:var(--panel);padding:8px 0 4px}
+@media(max-width:600px){.ov{padding:3%}.card{padding:14px 14px;font-size:14px}.card h2{font-size:21px}.big{font-size:40px;width:58px;height:58px}.stats{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="stage" aria-label="Arena">
+  <div class="hud">
+    <div class="timer" id="timer">0:00 <small>/ 0:30</small></div>
+    <div class="bar" title="Your health"><i id="hpFill" style="width:100%"></i><span id="hpTxt">HP 100</span></div>
+    <div class="bar cast" title="Boss cast"><i id="castFill"></i><span id="castTxt">No cast</span></div>
+  </div>
+  <div class="field" id="field">
+    <canvas id="arena" aria-label="Top-down raid arena"></canvas>
+    <div class="callout" id="callout" role="status" aria-live="polite"></div>
+    <div class="ov" id="ov"></div>
+  </div>
+  <div class="sub">
+    <div class="chips" id="chips"></div>
+    <div class="up">Casting uptime <b id="upTxt">0%</b></div>
+    <button class="act" id="act" type="button">Attack add <kbd>Space</kbd></button>
+  </div>
+</section>
+
+<style>
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 16px 10px}
+.panel h3{font-size:19px;margin-bottom:4px}
+.panel .meta{color:var(--mute);font-size:13px;margin:0 0 12px}
+.ab{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.ab img,.ab .ph{width:38px;height:38px;border-radius:7px;border:1px solid #000;box-shadow:0 0 0 1px var(--line)}
+.ab .ph{background:var(--panel2)}
+.ab b{display:block;font-size:14.5px}
+.ab span{display:block;font-size:13.5px;color:var(--mute);line-height:1.4}
+.legend{margin:10px 0 6px;padding-top:10px;border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:6px}
+.note{font-size:13px;color:var(--mute);margin:8px 0 6px}
+</style>
+<aside class="panel" id="panel" aria-label="Boss brief"></aside>
+</div>
+
+<script src="icons.js"></script>
+<script>
+{
+const ICONS = window.ICONS || [];
+const PI = Math.PI, R = 30, O = {x:0, y:0};
+const SC = {nature:'#6fdc7a', shadow:'#a07bff', arcane:'#ef8cff', frost:'#8fdcff', phys:'#e3b06b', fire:'#ff7a3d'};
+const WARN = '#ff8a3d';
+const $ = id => document.getElementById(id);
+const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
+const angTo = (a,b) => Math.atan2(b.y-a.y, b.x-a.x);
+const angDiff = (a,b) => Math.abs(Math.atan2(Math.sin(a-b), Math.cos(a-b)));
+const rnd = (a,b) => a + Math.random()*(b-a);
+const pick = arr => arr[Math.floor(Math.random()*arr.length)];
+const clampR = (p,r) => { const d = Math.hypot(p.x,p.y); if (d > r) { p.x *= r/d; p.y *= r/d; } return p; };
+const around = (p,d) => clampR({x:p.x+rnd(-d,d), y:p.y+rnd(-d,d)}, 26);
+const hexA = (h,a) => { const n = parseInt(h.slice(1),16); return `rgba(${n>>16},${n>>8&255},${n&255},${a})`; };
+const mmss = t => `0:${String(Math.floor(t)).padStart(2,'0')}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let G = null, cur = 0;
+const P = () => ({x:G.p.x, y:G.p.y});
+
+/* ---------- actions used by boss scripts ---------- */
+const at = (t,fn) => G.ev.push({t, fn});
+function call(txt, kind='warn'){ const el = $('callout'); el.textContent = txt; el.className = 'callout show ' + kind; clearTimeout(call.tid); call.tid = setTimeout(() => el.classList.remove('show'), kind === 'warn' ? 2600 : 2000); }
+const good = txt => call(txt, 'good');
+function oops(key, txt){ if (G.seen.has(key)) return; G.seen.add(key); G.mistakes.push({t:G.t, txt}); call(txt.split(':')[0], 'bad'); }
+function cast(name, dur){ G.cast = {name, t0:G.t, dur}; }
+function hurt(n, src, avoidable){
+  if (G.over) return; const p = G.p;
+  p.hp -= n; if (avoidable) G.avoid += n; else G.unav += n;
+  G.fct.push({x:p.x+rnd(-1,1), y:p.y-1.5, txt:'-'+Math.round(n), t:0, c: avoidable ? '#ff6b5a' : '#e9c46a'});
+  if (p.hp <= 0) { p.hp = 0; finish(false, src); }
+}
+const raid = (n,src) => hurt(n, src, false);
+function dot(name, dur, dps, src, opt={}){ const d = {name, left:dur, dps, src:src||name, acc:0, et:0, ...opt}; G.p.dots.push(d); return d; }
+function fearP(s){ const p = G.p; p.fear = s; const a = rnd(0, 2*PI); p.fdx = Math.cos(a); p.fdy = Math.sin(a); }
+const stunP = s => { G.p.stun = Math.max(G.p.stun, s); };
+function knockFrom(o, d){ const p = G.p; const a = (dist(p,o) < 0.1) ? rnd(0,2*PI) : angTo(o,p); const T = 0.35; p.kb = {vx:Math.cos(a)*d/T, vy:Math.sin(a)*d/T, t:T}; }
+const alliesNear = r => G.allies.filter(a => dist(a, G.p) < r).length;
+function hz(o){ Object.assign(o, {age:0, fired:false, acc:0, tele:o.tele||0, life:o.life||0, school:o.school||'phys'}); G.hz.push(o); return o; }
+const zone = o => hz({type:'zone', ...o});
+const cone = o => hz({type:'cone', ...o});
+const aura = (u, r, src, school, dps, extra={}) => zone({follow:u, x:u.x, y:u.y, r, tele:0, life:1e9, dps, school, src, aura:true, ...extra});
+function chain(src, tele, dmg, extra, r){ call(`${src}: spread ${r} yd away from allies!`); cast(src, tele); hz({type:'chain', src, tele, dmg, extra, r, x:G.p.x, y:G.p.y, school:'nature'}); }
+function add(o){ o.max = o.max || o.hp; o.reach = o.reach || 0; G.adds.push(o); return o; }
+function moveBoss(x, y){ const p = clampR({x, y}, 24); G.boss.tx = p.x; G.boss.ty = p.y; }
+function burst(src, dur){ hz({type:'burst', src, life:dur, got:0}); }
+function soak(src, okMsg, failMsg){ let p; for (let i=0; i<20; i++){ const a = rnd(0,2*PI); p = clampR({x:G.p.x+Math.cos(a)*13, y:G.p.y+Math.sin(a)*13}, 24); if (dist(p,G.p) > 9) break; } hz({type:'soak', x:p.x, y:p.y, r:4, life:8, need:3.5, got:0, src, okMsg, failMsg, school:'nature'}); }
+
+/* ---------- the 13 bosses ---------- */
+const BOSSES = [
+{name:'Bandalar', sub:'Boss #0 · NPC 249790', color:'#c0563a',
+ brief:['Keep out of the 6 yd thorn ring around the boss.','Terrifying Roar has a 2 s cast: be over 10 yd away when it ends.','Bandalar leaps at you, so back off again right after.','Boiling Scream hits everyone. You can\'t dodge it, so keep casting.'],
+ abil:[[0,'Boiling Scream','Raid-wide hit plus a bleed. Nothing to dodge, just keep casting.'],[1,'Terrifying Roar','10 yd fear after a 2 s cast. Back out. The instant 45 yd version needs Fear Ward or Tremor.'],[2,'Thorns Aura','Hurts anyone inside 6 yd.']],
+ setup(){ G.p.x = 4; G.p.y = 2;
+  aura(G.boss, 6, 'Thorns Aura', 'nature', 14);
+  const roar = () => { cast('Terrifying Roar', 2); call('Terrifying Roar: get 10 yd away!'); zone({follow:G.boss, x:G.boss.x, y:G.boss.y, r:10, tele:2, school:'shadow', src:'Terrifying Roar', onIn:() => { fearP(3); oops('roar','Feared by Terrifying Roar: be over 10 yd away when the 2 s cast ends.'); }}); };
+  const scream = t => { at(t, () => { cast('Boiling Scream', 2); call('Boiling Scream: raid damage, keep casting','info'); }); at(t+2, () => { raid(10,'Boiling Scream'); dot('Bleed', 10, 1.2, 'Boiling Scream'); }); };
+  const leap = () => { const a = angTo(O, G.p); moveBoss(G.p.x - Math.cos(a)*4, G.p.y - Math.sin(a)*4); call('Bandalar leaps at you!'); };
+  scream(2.5); at(7, roar); at(12.5, leap); at(14, roar); scream(19.5); at(22.5, leap); at(24, roar);
+  at(28, () => { call('Instant Terrifying Roar (45 yd): unavoidable, Fear Ward or Tremor handles it','info'); fearP(1.5); });
+ }},
+{name:'Ancient of Decay', sub:'Boss #1 · NPC 250076', color:'#7c8f3a',
+ brief:['Spore Clouds slow you and tick: never path through them.','Blooming Rot drops a pool under you every second: kite it along the edge.','Breath of Decay is a 90° cone aimed at you: sidestep before 3 s.','Emerald Lightning chains: stand 8 yd from everyone.'],
+ abil:[[3,'Spore Cloud','Pool: Nature tick, slower attacks and casts.'],[4,'Blooming Rot','8 s debuff that drops pools under you. Kite along the edge.'],[5,'Breath of Decay','3 s cast, 90° cone, Nature vulnerability.'],[6,'Rootbound Agony','Constant raid tick. Nothing to do.'],[7,'Emerald Lightning','Chain lightning: spread out.']],
+ setup(){
+  for (let t=2; t<30; t+=2) at(t, () => raid(1.5,'Rootbound Agony'));
+  const spore = () => { const c = around(P(), 7); zone({x:c.x, y:c.y, r:4, tele:1.2, life:12, dps:10, slow:0.67, school:'nature', src:'Spore Cloud', av:true}); };
+  [2,9,16,23].forEach(t => at(t, spore));
+  at(5, () => { call('Blooming Rot on YOU: kite the pools along the edge'); dot('Blooming Rot', 8, 0, '', {ring:3, color:SC.nature, every:1, fn:() => {
+    zone({x:G.p.x, y:G.p.y, r:3, tele:0.6, life:18, dps:10, school:'nature', src:'Blooming Rot pool', onTrig:h => { if (Math.hypot(h.x,h.y) < 15) oops('rot','Blooming Rot pools dropped in the middle: kite them along the edge.'); }}); }}); });
+  const breath = () => { cast('Breath of Decay', 3); call('Breath of Decay: step out of the cone!'); cone({x:G.boss.x, y:G.boss.y, a:angTo(G.boss,G.p), w:PI/4, range:40, tele:3, dmg:45, school:'nature', src:'Breath of Decay', onIn:() => oops('breath','Hit by Breath of Decay: step sideways out of the 90° cone.')}); };
+  [13,25].forEach(t => at(t, breath));
+  [19,28].forEach(t => at(t, () => chain('Emerald Lightning', 2, 12, 14, 8)));
+ }},
+{name:'Time-Lost Battalion', sub:'Boss #2 · Encounter 3339', color:'#a3845a',
+ brief:['Three archers aim 60° cones at you: sidestep, don\'t run along the arrow.','Multi-Shot is a thin beam that lasts 4 s: one step sideways clears it.','Pierce Armor is the tanks\' job.'],
+ abil:[[8,'Time-Lost Arrow','1.5 s cast, 60° cone. Very heavy hit.'],[9,'Pierce Armor','Tank armor shred. Tanks swap.'],[10,'Multi-Shot','4 s channel down a narrow cone.']],
+ setup(){ G.boss.y = -14; G.boss.name = 'Captain';
+  G.extra = [{x:-11, y:-10, r:1.8, name:'Archer', color:'#a3845a'}, {x:11, y:-10, r:1.8, name:'Archer', color:'#a3845a'}];
+  const shooter = () => pick([G.boss, ...G.extra]);
+  const arrow = () => { const s = shooter(); cast('Time-Lost Arrow', 1.5); call('Time-Lost Arrow: sidestep the cone!'); cone({x:s.x, y:s.y, a:angTo(s,G.p), w:PI/6, range:50, tele:1.5, dmg:55, src:'Time-Lost Arrow', onIn:() => oops('arrow','Hit by Time-Lost Arrow: move sideways, not along the line of fire.')}); };
+  const multi = () => { const s = shooter(); cast('Multi-Shot', 1); call('Multi-Shot: step out of the beam'); cone({x:s.x, y:s.y, a:angTo(s,G.p), w:PI/22, range:45, tele:1, life:4, dps:16, src:'Multi-Shot', stay:() => oops('multi','Stood in Multi-Shot: one step sideways clears the beam.')}); };
+  [2,7,12,18.5,23,28].forEach(t => at(t, arrow)); [14.5,24.5].forEach(t => at(t, multi));
+  at(9.5, () => call('Pierce Armor stacking on the tank: tank swap, not your job','info'));
+ }},
+{name:'Sylvestris + Stormwraith', sub:'Boss #3 · Encounter 3340', color:'#4f9a7d',
+ brief:['Stormwraith circles the room with a 7 yd lightning aura: keep moving away from it.','Ricochet bounces between people standing close: spread 8 yd.','Charged Shot knocks you back 12 yd, so don\'t stand with your back to danger.','Get out of Rain of Arrows quickly.'],
+ abil:[[11,'Everlasting Bond','Shared health. Just keep casting.'],[12,'Elune\'s Grace','One boss shielded at -99% during a phase change.'],[13,'Ricochet','Bounces between nearby allies.'],[14,'Charged Shot','4 s cast on you, then a big knockback.'],[15,'Lightning Aura','10 yd aura around Stormwraith.'],[16,'Rain of Arrows','Ground zone plus a poison.']],
+ setup(){ G.boss.x = -4; G.boss.y = -10; G.boss.name = 'Sylvestris';
+  const sw = {x:14, y:0, r:2, name:'Stormwraith', color:'#6fb7ff', orbit:{r:15, a:-0.2, w:0.34}}; G.extra = [sw];
+  aura(sw, 7, 'Lightning Aura', 'nature', 20);
+  at(1, () => call('Everlasting Bond: shared health. Keep casting and watch Stormwraith','info'));
+  [4,13,23].forEach(t => at(t, () => chain('Ricochet', 2, 12, 14, 8)));
+  const shot = () => { cast('Charged Shot', 4); call('Charged Shot on YOU: put open ground behind you'); zone({follow:G.p, x:G.p.x, y:G.p.y, r:1.4, tele:4, dmg:15, av:false, src:'Charged Shot', onTrig:() => knockFrom(G.boss, 12)}); };
+  [7.5,18.5].forEach(t => at(t, shot));
+  at(15.5, () => { call('Rain of Arrows: get out of it'); zone({x:G.p.x, y:G.p.y, r:6, tele:1, life:14, dps:12, src:'Rain of Arrows', stay:() => oops('rain','Stood in Rain of Arrows: leave the zone right away.')}); dot('Serpent Sting', 12, 1.5, 'Serpent Sting'); });
+  at(26, () => { call("Elune's Grace: Stormwraith is shielded, keep clear of its aura",'info'); sw.shield = true; });
+ }},
+{name:'Old Gloomlurker', sub:'Boss #4 · NPC 250070', color:'#5d6f86',
+ brief:['Unnerving Mist cuts your vision to about 11 yd.','The Horror fixates on you. Drag it 12+ yd from the boss or the fog heals it, and press Space to help kill it.','Cyclonic Winds spawn under you: step out within 1.5 s.','Banshee Curse covers 9 yd around the boss.'],
+ abil:[[17,'Renewing Fog','Heals adds near the boss. Pull the add away.'],[18,'Unnerving Mist','Short vision range all fight.'],[19,'Cyclonic Winds','Knock-up, 6 s stun, -75% healing.'],[20,'Banshee Curse','-10% hit inside 10 yd.'],[21,'Revolting Strike','Tank hit for 60% of current HP. Tanks swap.']],
+ setup(){ G.fog = 11; G.boss.name = 'Gloomlurker';
+  aura(G.boss, 9, 'Banshee Curse', 'shadow', 4, {stay:() => oops('curse','Inside Banshee Curse range: stay over 10 yd from the boss.')});
+  at(1, () => call('Unnerving Mist: you can barely see, so watch the ground near you','info'));
+  at(3, () => { call('Mist-Forgotten Horror fixates you: drag it away from the boss!'); add({x:G.boss.x+2, y:G.boss.y+3, r:1.6, hp:200, spd:4.6, goal:'player', reach:1.6, raid:6, name:'Horror', color:'#9fb2c8', acc:0,
+    upd:(a,dt) => { if (dist(a,G.p) < 2.4) { a.acc += 12*dt; if (a.acc >= 4) { hurt(a.acc,'Horror',true); a.acc = 0; } }
+      a.healing = dist(a,G.boss) < 12; if (a.healing) { a.hp = Math.min(a.max, a.hp + 22*dt); G.healT += dt; if (G.healT > 2.5) oops('heal','The fog healed the Horror: drag it 12+ yd from the boss.'); } }}); });
+  const cyc = () => { call('Cyclonic Winds under you!'); zone({x:G.p.x, y:G.p.y, r:4, tele:1.5, dmg:22, school:'nature', src:'Cyclonic Winds', onIn:() => { stunP(2); oops('cyc','Caught by Cyclonic Winds: step out of the circle within 1.5 s.'); }}); };
+  [6,12,18,23.5,28].forEach(t => at(t, cyc));
+  at(9.5, () => call('Revolting Strike on the tank: tank swap','info'));
+ }},
+{name:'Gharalis the Abyssal', sub:'Boss #5 · Encounter 3345', color:'#3f8f6b',
+ brief:['Rotting Spit lands on you every 3 s and leaves a void zone that never goes away.','Walk to the edge before it lands so the middle stays clean.','Unstable Possession makes the boss hit harder over time, so keep up your casting.'],
+ abil:[[22,'Rotting Spit','Acid splash plus a permanent void zone.'],[23,'Unstable Possession','Stacks: more damage to and from the boss. A DPS race.']],
+ setup(){ G.boss.name = 'Gharalis';
+  at(0.5, () => call('Drop Rotting Spit pools at the edge, keep the middle clean','info'));
+  for (let t=2; t<29; t+=3) at(t, () => { cast('Rotting Spit', 1.2); zone({x:G.p.x, y:G.p.y, r:3.5, tele:1.2, dmg:18, life:99, dps:14, school:'nature', src:'Rotting Spit',
+    onIn:() => oops('spitHit','Hit by Rotting Spit: drop it, then step off the circle.'),
+    onTrig:h => { if (Math.hypot(h.x,h.y) < 16) oops('spitMid','Void zones dropped in the middle: walk to the edge before Rotting Spit lands.'); }}); });
+  [5,10,15,20,25].forEach((t,i) => at(t, () => { raid(2+i*1.5,'Unstable Possession'); call(`Unstable Possession x${(i+1)*4}: the boss hits harder now`,'info'); }));
+ }},
+{name:'Kathris the Haunted', sub:'Boss #6 · NPC 250077', color:'#7d5bc4',
+ brief:['Soul Rip explodes 5 yd around you after 5 s: stand alone.','Your torn soul crawls to Kathris: kill it with Space before it arrives.','Shriek locks out whoever is casting: be moving when it lands.','Aura of Fear: face away from Kathris (move away from her) when it fires.'],
+ abil:[[24,'Soul Rip','5 s debuff, then explodes and spawns a soul.'],[25,'Soul Tether','A soul that reaches Kathris puts a DoT on the raid and buffs her.'],[26,'Shriek','2 s cast: interrupt plus 6 s silence.'],[27,'Haunt','Raid-wide Shadow channel.'],[28,'Aura of Fear','Fears anyone looking at her.']],
+ setup(){ G.boss.name = 'Kathris';
+  at(3, () => { call('Soul Rip on YOU: get 5 yd from everyone'); dot('Soul Rip', 5, 0, '', {ring:5, color:SC.shadow, end:() => {
+    hurt(15,'Fractured Soul',false); const n = alliesNear(5); if (n) oops('rip',`Soul Rip exploded on ${n} ${n>1?'allies':'ally'}: stand alone when it ends.`);
+    stunP(1.2); call('Soul crawling to Kathris: kill it with SPACE!');
+    add({x:G.p.x, y:G.p.y, r:1.2, hp:90, spd:1.9, goal:'boss', reach:2.8, raid:5, name:'Soul', color:'#c9b6ff', onReach:a => { a.dead = true; oops('soul','A soul reached Kathris: Malady on the raid, and the boss gains +5% damage.'); dot('Malady', 99, 2, 'Malady'); }}); }}); });
+  const shriek = () => { cast('Shriek', 2); call('Shriek: STOP CASTING, be moving when it lands!'); hz({type:'kick', tele:2, dmg:8, src:'Shriek', msg:'Still casting when Shriek landed: be moving when the cast bar ends.'}); };
+  [10,21].forEach(t => at(t, shriek));
+  at(14, () => { cast('Haunt', 5); call('Haunt: raid-wide channel, keep casting','info'); dot('Haunt', 5, 2.5, 'Haunt'); });
+  const gaze = () => { cast('Aura of Fear', 2.5); call('Aura of Fear: TURN AWAY from Kathris!'); hz({type:'gaze', tele:2.5, src:'Aura of Fear'}); };
+  [17,26].forEach(t => at(t, gaze));
+ }},
+{name:'Anara Chillwind', sub:'Boss #7 · NPC 249787', color:'#c27ad8',
+ brief:['Lunar Mark gets dispelled after 7 s and leaves a Collapsing Star: carry it to the edge.','Umbral Mark leaves a black hole when dispelled: drop it far from the raid, then walk out of its pull.','Lunar Cascade knocks back everyone within 15 yd. Starfall: dodge 3 impacts.','Singularity pulls everyone to the center. The center kills, so walk outward.'],
+ abil:[[29,'Lunar Mark','DoT. Dispelling it leaves a Collapsing Star.'],[30,'Umbral Mark','DoT. Dispelling it spawns a pulling black hole.'],[31,'Starfall','Falling stars on up to 7 players.'],[32,'Lunar Cascade','15 yd knockback bursts on Anara.'],[33,'Singularity','Black hole in the middle. The center kills instantly.']],
+ setup(){ G.boss.name = 'Anara';
+  const mark = (name, col, onEnd) => { call(`${name} on YOU: get to the edge before the dispel`); dot(name, 7, 2, name, {ring:5, color:col, end:onEnd}); };
+  at(2, () => mark('Lunar Mark', SC.arcane, () => { call('Dispelled: Collapsing Star dropped','info');
+    zone({x:G.p.x, y:G.p.y, r:5, tele:0.3, life:99, dps:10, slow:0.9, school:'arcane', src:'Collapsing Star'});
+    if (Math.hypot(G.p.x,G.p.y) < 20 || alliesNear(7)) oops('star','Collapsing Star left in the raid: carry Lunar Mark to the edge first.'); }));
+  const cascade = () => { cast('Lunar Cascade', 1.5); call('Lunar Cascade: stay over 15 yd from Anara!'); zone({follow:G.boss, x:G.boss.x, y:G.boss.y, r:15, tele:1.5, dmg:18, school:'arcane', src:'Lunar Cascade', onIn:() => { knockFrom(G.boss,10); oops('casc','Hit by Lunar Cascade: stay over 15 yd from Anara.'); }}); };
+  [5.5,21].forEach(t => at(t, cascade));
+  at(10, () => { cast('Starfall', 2.5); call('Starfall: move off the impact points!'); const s = P(); [s, around(s,5), around(s,5)].forEach((c,i) => zone({x:c.x, y:c.y, r:3, tele:2.5+i*0.5, dmg:35, school:'arcane', src:'Starfall', onIn:() => oops('starfall','Hit by Starfall: move off each impact circle.')})); });
+  at(13, () => mark('Umbral Mark', SC.shadow, () => { call('Dispelled: black hole! Walk out of its pull'); hz({type:'pull', x:G.p.x, y:G.p.y, rad:12, str:3.2, kill:2, tele:0.6, life:7, school:'shadow', src:'Umbral Collapse'});
+    if (Math.hypot(G.p.x,G.p.y) < 20 || alliesNear(12)) oops('umbral','Umbral Collapse dropped near the raid: carry Umbral Mark to the edge first.'); }));
+  at(24.5, () => { cast('Singularity', 5.5); call('SINGULARITY: walk outward, the center kills!'); hz({type:'pull', x:0, y:0, rad:45, str:3.6, kill:3, tele:0.5, life:5, dps:2, school:'shadow', src:'Singularity'}); });
+ }},
+{name:'Elder Minderel', sub:'Boss #8 · Encounter 3342', color:'#5fa8c9',
+ brief:['This fight is about uptime: stand still and cast whenever it\'s safe.','Revitalization: a 5 s window where you should be casting.','Crystallize marks frost circles: step out or be frozen for 4 s.','Mistrot and Pendulum are for the healers and tanks.'],
+ abil:[[34,'Crystallize','Ice block stun plus Fire vulnerability.'],[35,'Pendulum of Doom','Attack speed swings. Tanks handle it.'],[36,'Mistrot','Heavy one-minute DoT. Healers handle it.'],[37,'Revitalization','Mana, energy and rage flood. Use it.']],
+ setup(){ G.boss.name = 'Minderel';
+  at(1, () => { call('Mistrot: a long DoT, healers cover it','info'); dot('Mistrot', 28, 1.6, 'Mistrot'); });
+  [4.5,15.5,26].forEach((t,i) => at(t, () => call(i===1 ? 'Pendulum: -50% attack speed' : 'Pendulum: +100% attack speed on the tank','info')));
+  [7,19].forEach(t => at(t, () => { call('Revitalization: stand still and cast for 5 s!','good'); burst('Revitalization', 5); }));
+  const crys = () => { cast('Crystallize', 2); call('Crystallize: step off the frost circles!'); [P(), around(P(),12), around(P(),12)].forEach(c => zone({x:c.x, y:c.y, r:4, tele:2, dmg:10, school:'frost', src:'Crystallize', onIn:() => { stunP(4); oops('crys','Frozen by Crystallize: step out of the frost circle in time.'); }})); };
+  [12,24].forEach(t => at(t, crys));
+ }},
+{name:'Tracker Stillwind', sub:'Boss #9 · NPC 250074', color:'#79b8d6',
+ brief:['Freezing Arrow plants a trap under you that arms after 3 s.','Step off right away and remember where the traps are: an armed trap stuns you and freezes the ground.','Multi-Shot: sidestep the volley.'],
+ abil:[[38,'Freezing Arrow','The arrow arms a trap after 3 s: stun plus an ice patch.'],[39,'Multi-Shot','Arcane volley on several targets.']],
+ setup(){ G.boss.name = 'Stillwind'; G.boss.y = -14;
+  let first = true;
+  const fa = () => { if (first) { call('Freezing Arrow: step off, the trap arms in 3 s'); first = false; } cast('Freezing Arrow', 0.8);
+    zone({x:G.p.x, y:G.p.y, r:1.8, tele:0.8, dmg:8, school:'frost', src:'Freezing Arrow', onTrig:h => hz({type:'trap', x:h.x, y:h.y, r:2, school:'frost', src:'Freezing Trap'})}); };
+  for (let t=2; t<29; t+=3.2) at(t, fa);
+  const ms = () => { cast('Multi-Shot', 1); call('Multi-Shot: sidestep the volley!'); cone({x:G.boss.x, y:G.boss.y, a:angTo(G.boss,G.p), w:PI/9, range:50, tele:1, dmg:22, school:'arcane', src:'Multi-Shot', onIn:() => oops('ms','Hit by Multi-Shot: sidestep out of the cone.')}); };
+  [9.5,20.5].forEach(t => at(t, ms));
+ }},
+{name:'Council of Thorns', sub:'Boss #10 · Encounter 3347', color:'#4e9a52',
+ brief:['Four druids each have a 9 yd aura: stay in the gaps between them.','Crushing Brambles roots you in a vine: mash Space to break it.','Reflective shield: stop casting (keep moving) for 4 s.','Ruination curse: run to the healer (H) to get it removed before it explodes.'],
+ abil:[[40,'Emerald Communion','Shared health plus radius auras. Keep the druids apart.'],[41,'Crushing Brambles','Vine root that ticks until it\'s killed.'],[42,'Thorns Aura','-99% damage taken plus 100% reflect.'],[43,'Enfeeble + Ruination','Curses that explode unless dispelled.'],[44,'Thornspike','Bouncing spike plus Insect Swarm.']],
+ setup(){ G.boss.hidden = true; G.p.x = 0; G.p.y = 12;
+  const heal = G.allies.find(a => a.role === 'H'); heal.x = -24; heal.y = 0;
+  const cols = ['#d9a066','#b07a4a','#a07bff','#6fdc7a'], names = ['Cat druid','Bear druid','Moonkin','Treant'];
+  G.extra = [[-14,-14],[14,-14],[-14,14],[14,14]].map(([x,y],i) => ({x, y, r:1.9, name:names[i], color:cols[i]}));
+  G.extra.forEach(d => aura(d, 9, d.name + ' aura', 'nature', 10, {stay:() => oops('aura','Stood in a druid aura: stay in the gaps between the four druids.')}));
+  at(1, () => call('Four druids: never stand inside their 9 yd auras','info'));
+  at(4, () => { cast('Crushing Brambles', 2); call('Crushing Brambles on YOU: get ready to mash SPACE'); });
+  at(6, () => { G.p.root = 99; call('Rooted! Mash SPACE to break the vine'); const v = add({x:G.p.x+1.2, y:G.p.y, r:1.1, hp:80, raid:6, name:'Vine', color:'#3f7a3a', acc:0,
+    upd:(a,dt) => { a.acc += 6*dt; if (a.acc >= 3) { hurt(a.acc,'Crushing Brambles',false); a.acc = 0; } }, onDie:() => { G.p.root = 0; good('Vine broken!'); }}); });
+  at(12, () => { const d = pick(G.extra); call('Reflect shield: STOP CASTING, keep moving for 4 s!'); cast('Thorns Aura (reflect)', 4); hz({type:'reflect', life:4, follow:d, x:d.x, y:d.y, src:'Reflected damage'}); });
+  at(17, () => { call('Ruination on YOU: run to the healer (H)!'); cast('Ruination', 8); G.cursed = true; dot('Ruination', 8, 0, '', {color:SC.shadow,
+    upd:d => { if (dist(G.p, heal) < 6) { d.done = true; G.cursed = false; good('Decursed!'); } },
+    end:() => { G.cursed = false; hurt(35,'Ruination',true); oops('ruin','Ruination exploded: reach the healer before the curse ends.'); }}); });
+  at(26, () => chain('Thornspike', 2, 10, 14, 8));
+ }},
+{name:'Nythus the Dreambound', sub:'Boss #11 · Encounter 3348', color:'#5bc49a',
+ brief:['Emerald Stasis: stand in the green circle long enough to fill it.','Dreamless Waking stuns the boss and doubles its damage taken: stand still and cast.','Lunar Fire on you: run 20 yd from the raid until it explodes.','Unstable Dream knocks everyone back from the center.'],
+ abil:[[45,'Unstable Dream','Knockback phase with a big buff. Failing it wipes the raid.'],[46,'Emerald Stasis','Players channel the Dream to pacify the boss.'],[47,'Dreamless Waking','10 s stun on the boss, +100% damage taken.'],[48,'Furious Breach','Tank buster plus armor shred.'],[49,'Lunar / Umbral Fire','Pulses for 20 yd, then a final explosion.']],
+ setup(){ G.boss.name = 'Nythus';
+  const st = () => { call('Emerald Stasis: stand in the green circle!'); soak('Emerald Stasis', 'Stasis channelled!', 'Emerald Stasis failed: stand in the green circle until it fills.'); };
+  at(2, st); at(22, st);
+  at(10.5, () => { cast('Dreamless Waking', 6); call('Dreamless Waking: boss stunned, stand still and cast!','good'); burst('Dreamless Waking', 6); });
+  at(16.5, () => { call('Lunar Fire on YOU: run 20 yd from the raid!'); hurt(8,'Lunar Fire',false); dot('Lunar Fire', 8, 0, '', {ring:10, color:SC.fire, every:2,
+    fn:() => { if (alliesNear(10)) oops('lf','Lunar Fire pulsed on allies: run 20 yd away from the raid.'); },
+    end:() => { hurt(10,'Lunar Fire',false); if (alliesNear(10)) oops('lf2','Lunar Fire exploded on allies: get clear of the raid first.'); }}); });
+  at(28, () => { call('Unstable Dream: knocked back from the center','info'); knockFrom(O, 8); hurt(8,'Unstable Dream',false); });
+ }},
+{name:'The Wild King', sub:'Boss #12 · NPC 250079 · Hyjal finale', color:'#d0a24a',
+ brief:['Three forms, 10 s each: Dread Raven, Spider, Thunder Lizard.','Wild Spirits chase you and explode at 2 yd: kite them and kill them with Space.','Silken Tomb cocoons you: mash Space. Don\'t stand in Assimilation pools, they heal the boss.','Thunder Lizard charges in a line: sidestep it. At the end everything happens at once.'],
+ abil:[[50,'Wild Form','Rotates between three Wild God forms.'],[51,'Shrouding Bolt','Stacking Shadow hits.'],[52,'Silken Tomb','Cocoon: rooted, silenced, ticking damage.'],[53,'Charge + Chain Lightning','Line charge and chain lightning.'],[54,'Convoke the Spirits','Chasing spirits that explode.'],[55,'Assimilation','Pools that hurt you and heal the boss.'],[56,'Dire Laceration','Tank bleed. Not your job.'],[57,'Kingly Conviction','Final phase: everything at once.']],
+ setup(){ G.boss.name = 'Wild King';
+  const form = (n,c) => { G.boss.form = n; G.boss.color = c; call(`${n} form`,'info'); };
+  at(0.5, () => form('Dread Raven','#8b7bd8'));
+  [[3,10],[7,20]].forEach(([t,n]) => { at(t, () => cast('Shrouding Bolt', 1.5)); at(t+1.5, () => raid(n,'Shrouding Bolt')); });
+  const spirits = n => { call('Wild Spirits: kite them, kill with SPACE!'); for (let i=0; i<n; i++) { const a = rnd(0,2*PI); add({x:Math.cos(a)*26, y:Math.sin(a)*26, r:1.1, hp:40, spd:4, goal:'player', reach:2.2, raid:3, name:'Spirit', color:'#6fe3d2', onReach:s => { s.dead = true; hurt(30,'Detonate',true); oops('spirit','A Wild Spirit reached you: kite spirits and kill them with Space.'); }}); } };
+  at(5, () => spirits(2));
+  at(10, () => form('Spider','#7aa35a'));
+  at(12, () => { G.p.cocoon = 5; call('Silken Tomb! Mash SPACE to break free'); dot('Malignancy', 9, 2, 'Malignancy'); });
+  const assim = () => { cast('Assimilation', 1); const s = P(); [around(s,6), around(s,7), around(s,8)].forEach(c => zone({x:c.x, y:c.y, r:4, tele:1, life:11, dps:12, school:'nature', src:'Assimilation', stay:() => oops('assim','Stood in Assimilation: those pools heal the boss.')})); };
+  at(16, assim);
+  at(20, () => form('Thunder Lizard','#5fb3d9'));
+  at(21, () => { cast('Charge', 1.5); call('Charge: sidestep the line!'); const a = angTo(G.boss,G.p); const b = G.boss;
+    hz({type:'line', x:b.x, y:b.y, x2:b.x+Math.cos(a)*44, y2:b.y+Math.sin(a)*44, w:5, tele:1.5, dmg:35, school:'nature', src:'Charge', onIn:() => { stunP(2); oops('charge','Hit by Charge: sidestep out of the line.'); }, onTrig:h => moveBoss(b.x+Math.cos(a)*20, b.y+Math.sin(a)*20)}); });
+  at(24, () => chain('Chain Lightning', 2, 12, 14, 8));
+  at(27, () => { call('KINGLY CONVICTION: everything at once!'); spirits(2); assim(); });
+ }}
+];
+
+/* ---------- game state ---------- */
+function defaultAllies(){ return [{x:0,y:-12,role:'T'},{x:-15,y:4,role:'H'},{x:15,y:4,role:'D'},{x:-10,y:17,role:'D'},{x:10,y:18,role:'D'},{x:-3,y:25,role:'D'},{x:18,y:14,role:'D'}]; }
+function newGame(i){
+  cur = i; const b = BOSSES[i];
+  G = {i, t:0, running:false, over:false, paused:false, ev:[], hz:[], adds:[], fct:[], extra:[], mistakes:[], seen:new Set(), avoid:0, unav:0, up:0, healT:0, fog:0, mult:1, cast:null, dest:null, lastAtk:-1, zap:null,
+    boss:{x:0, y:-6, tx:0, ty:-6, r:2.6, name:b.name, color:b.color},
+    p:{x:0, y:14, hp:100, fx:0, fy:-1, stun:0, root:0, fear:0, silence:0, cocoon:0, fdx:0, fdy:0, kb:null, slowNow:1, casting:false, moving:false, dots:[]},
+    allies:defaultAllies()};
+  b.setup(); G.ev.sort((a,c) => a.t - c.t);
+  $('callout').classList.remove('show');
+  renderList(); renderPanel(); showBrief(); hud();
+}
+
+/* ---------- simulation ---------- */
+const keys = new Set();
+function inside(h){ const p = G.p;
+  if (h.type === 'zone' || h.type === 'trap' || h.type === 'soak') return Math.hypot(p.x-h.x, p.y-h.y) <= h.r + 0.6;
+  if (h.type === 'cone') { const d = Math.hypot(p.x-h.x, p.y-h.y); return d <= h.range && (d < 1.5 || angDiff(Math.atan2(p.y-h.y, p.x-h.x), h.a) <= h.w + 0.6/Math.max(d,1)); }
+  if (h.type === 'line') { const dx = h.x2-h.x, dy = h.y2-h.y, L = dx*dx+dy*dy; let t = ((p.x-h.x)*dx + (p.y-h.y)*dy)/L; t = Math.max(0, Math.min(1, t)); return Math.hypot(p.x-h.x-t*dx, p.y-h.y-t*dy) <= h.w/2 + 0.6; }
+  return false; }
+function tick(h, dps, dt, src, av){ h.acc += dps*dt; if (h.acc >= 4) { hurt(h.acc, src, av); h.acc = 0; } }
+function updHz(dt){ const p = G.p;
+  for (const h of G.hz) {
+    h.age += dt; if (h.follow) { h.x = h.follow.x; h.y = h.follow.y; }
+    if (h.type === 'zone' || h.type === 'cone' || h.type === 'line') {
+      const av = h.av !== false;
+      if (!h.fired && h.age >= h.tele) { h.fired = true; h.flash = 0.3; const inn = inside(h); if (inn && h.dmg) hurt(h.dmg, h.src, av); if (inn && h.onIn) h.onIn(h); if (h.onTrig) h.onTrig(h, inn); }
+      if (h.fired && h.age < h.tele + h.life && inside(h)) { if (h.dps) tick(h, h.dps, dt, h.src, av); if (h.slow) p.slowNow = Math.min(p.slowNow, h.slow); if (h.stay) h.stay(h); }
+      if (h.flash > 0) h.flash -= dt;
+      if (h.fired && h.age >= h.tele + h.life && !(h.flash > 0)) h.dead = true;
+    } else if (h.type === 'pull') {
+      if (h.age >= h.tele) { const d = Math.hypot(p.x-h.x, p.y-h.y); if (d < h.rad && d > 0.01) { p.x += (h.x-p.x)/d*h.str*dt; p.y += (h.y-p.y)/d*h.str*dt; if (h.dps) tick(h, h.dps, dt, h.src, false); } if (d < h.kill) hurt(999, h.src, true); }
+      if (h.age >= h.tele + h.life) h.dead = true;
+    } else if (h.type === 'trap') {
+      if (!h.armed && h.age >= 3) h.armed = true;
+      if (h.armed && inside(h)) { h.dead = true; hurt(45,'Freezing Trap',true); stunP(2.5); oops('trap','Stepped on an armed Freezing Trap: move off at once and remember where traps are.'); zone({x:h.x, y:h.y, r:4, life:99, slow:0.6, school:'frost', src:'Frozen ground'}); }
+    } else if (h.type === 'kick') {
+      if (h.age >= h.tele) { h.dead = true; hurt(h.dmg, h.src, false); if (p.casting) { p.silence = 4; oops('kick'+h.src, h.msg); } else good('Not casting: no lockout!'); }
+    } else if (h.type === 'gaze') {
+      if (h.age >= h.tele) { h.dead = true; if (angDiff(angTo(p,G.boss), Math.atan2(p.fy,p.fx)) < PI/2) { fearP(3); hurt(15, h.src, true); oops('gaze','Looked at Kathris during Aura of Fear: turn your back on her (walk away).'); } else good('Looked away!'); }
+    } else if (h.type === 'chain') {
+      h.x = p.x; h.y = p.y;
+      if (h.age >= h.tele) { h.dead = true; const n = alliesNear(h.r); hurt(h.dmg + n*h.extra, h.src, n > 0); if (n) oops('chain'+h.src, `${h.src} jumped to ${n} ${n>1?'allies':'ally'}: keep ${h.r} yd from everyone.`); }
+    } else if (h.type === 'reflect') {
+      if (h.age < h.life) { if (p.casting) { tick(h, 14, dt, h.src, true); oops('reflect','Kept casting into the reflect shield: keep moving until it drops.'); } } else h.dead = true;
+    } else if (h.type === 'soak') {
+      if (h.age < h.life) { if (inside(h)) h.got += dt; if (h.got >= h.need) { h.dead = true; good(h.okMsg); } }
+      else { h.dead = true; raid(20, h.src); oops('soak'+G.t.toFixed(0), h.failMsg); }
+    } else if (h.type === 'burst') {
+      if (h.age < h.life) { G.mult = 2; if (p.casting) h.got += dt; }
+      else { h.dead = true; G.mult = 1; if (h.got < h.life*0.7) oops('burst'+h.src, `Missed the ${h.src} window: stand still and cast while it lasts.`); else good('Window used!'); }
+    }
+  }
+  G.hz = G.hz.filter(h => !h.dead);
+}
+function updPlayer(dt){ const p = G.p;
+  for (const k of ['stun','root','fear','silence','cocoon']) if (p[k] > 0) p[k] = Math.max(0, p[k]-dt);
+  let dx = 0, dy = 0;
+  if (keys.has('l')) dx--; if (keys.has('r')) dx++; if (keys.has('u')) dy--; if (keys.has('d')) dy++;
+  if (dx || dy) G.dest = null;
+  else if (G.dest) { const d = dist(p, G.dest); if (d > 0.35) { dx = (G.dest.x-p.x)/d; dy = (G.dest.y-p.y)/d; } else G.dest = null; }
+  if (p.fear > 0) { if (Math.hypot(p.x,p.y) > 27) { const a = angTo(p,O) + rnd(-0.6,0.6); p.fdx = Math.cos(a); p.fdy = Math.sin(a); } dx = p.fdx; dy = p.fdy; }
+  const free = p.stun <= 0 && p.root <= 0 && p.cocoon <= 0, m = Math.hypot(dx,dy);
+  p.moving = false;
+  if (m > 0 && free) { dx /= m; dy /= m; const sp = 7*p.slowNow; p.x += dx*sp*dt; p.y += dy*sp*dt; p.fx = dx; p.fy = dy; p.moving = true; }
+  if (p.kb) { p.x += p.kb.vx*dt; p.y += p.kb.vy*dt; p.kb.t -= dt; if (p.kb.t <= 0) p.kb = null; }
+  clampR(p, 29);
+  p.casting = !p.moving && !p.kb && p.stun <= 0 && p.fear <= 0 && p.silence <= 0 && p.cocoon <= 0;
+  if (p.casting) G.up += dt;
+  p.slowNow = 1;
+  if (p.cocoon > 0) { p.cacc = (p.cacc||0) + 5*dt; if (p.cacc >= 3) { hurt(p.cacc,'Silken Tomb',false); p.cacc = 0; } }
+  p.hp = Math.min(100, p.hp + 3*dt);
+}
+function updDots(dt){ const p = G.p;
+  for (const d of p.dots) {
+    d.left -= dt;
+    if (d.dps) { d.acc += d.dps*dt; if (d.acc >= 3) { hurt(d.acc, d.src, false); d.acc = 0; } }
+    if (d.every) { d.et += dt; if (d.et >= d.every) { d.et -= d.every; d.fn(); } }
+    if (d.upd && !d.done) d.upd(d, dt);
+    if (d.left <= 0 && !d.done) { d.done = true; if (d.end) d.end(); }
+  }
+  p.dots = p.dots.filter(d => !d.done);
+}
+function updAdds(dt){
+  for (const a of G.adds) {
+    if (a.raid) a.hp -= a.raid*dt;
+    const tg = a.goal === 'player' ? G.p : a.goal === 'boss' ? G.boss : null;
+    if (tg) { const d = dist(a,tg); if (d > a.reach) { a.x += (tg.x-a.x)/d*a.spd*dt; a.y += (tg.y-a.y)/d*a.spd*dt; } else if (a.onReach) a.onReach(a); }
+    if (a.upd) a.upd(a, dt);
+    if (a.hp <= 0 && !a.dead) { a.dead = true; if (a.onDie) a.onDie(a); }
+  }
+  G.adds = G.adds.filter(a => !a.dead);
+}
+function updBoss(dt){ const b = G.boss; const d = Math.hypot(b.tx-b.x, b.ty-b.y);
+  if (d > 0.05) { const s = Math.min(d, 45*dt); b.x += (b.tx-b.x)/d*s; b.y += (b.ty-b.y)/d*s; }
+  const tank = G.allies[0]; if (!b.hidden) { tank.x = b.x - 3.6; tank.y = b.y - 3; }
+  for (const e of G.extra) if (e.orbit) { e.orbit.a += e.orbit.w*dt; e.x = Math.cos(e.orbit.a)*e.orbit.r; e.y = Math.sin(e.orbit.a)*e.orbit.r; }
+}
+function attack(){
+  if (!G || !G.running || G.paused) return; const p = G.p;
+  if (p.cocoon > 0) { p.cocoon = Math.max(0, p.cocoon - 0.7); G.fct.push({x:p.x, y:p.y-2, txt:'struggle', t:0, c:'#dcd5ff'}); return; }
+  if (p.stun > 0 || p.fear > 0 || G.t - G.lastAtk < 0.18) return;
+  G.lastAtk = G.t; let best = null, bd = 32;
+  for (const a of G.adds) { const d = dist(a,p); if (d < bd) { bd = d; best = a; } }
+  if (best) { best.hp -= 22; G.zap = {x:best.x, y:best.y, t:0.15}; }
+}
+function finish(win, src){
+  if (G.over) return; G.over = true; G.running = false; G.win = win; G.src = src;
+  const upPct = Math.round(100*G.up/Math.max(1,G.t)), m = G.mistakes.length;
+  let g = 'F'; if (win) g = (m === 0 && G.avoid < 20 && upPct >= 50) ? 'S' : (m <= 1 && G.avoid < 50) ? 'A' : m <= 3 ? 'B' : 'C';
+  G.grade = g; G.upPct = upPct;
+  const order = 'FCBAS'; const best = loadBest();
+  if (!best[cur] || order.indexOf(g) > order.indexOf(best[cur])) { best[cur] = g; try { localStorage.setItem('hyjal-drills-best', JSON.stringify(best)); } catch(e) {} }
+  renderList(); showResult();
+}
+function loadBest(){ try { return JSON.parse(localStorage.getItem('hyjal-drills-best') || '{}') || {}; } catch(e) { return {}; } }
+
+/* ---------- drawing ---------- */
+const cv = $('arena'), ctx = cv.getContext('2d'), ground = document.createElement('canvas');
+let S = 600, k = 9, dpr = 1;
+const X = x => S/2 + x*k, Y = y => S/2 + y*k;
+function circ(x, y, r){ ctx.beginPath(); ctx.arc(x, y, Math.max(0,r), 0, 2*PI); }
+function drawGround(){
+  ground.width = S*dpr; ground.height = S*dpr; const g = ground.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  const c = S/2, r = R*k;
+  g.fillStyle = '#0a120e'; g.fillRect(0,0,S,S);
+  const gr = g.createRadialGradient(c-r*.3, c-r*.4, r*.1, c, c, r); gr.addColorStop(0,'#25412f'); gr.addColorStop(1,'#122119');
+  g.fillStyle = gr; g.beginPath(); g.arc(c,c,r,0,2*PI); g.fill();
+  let s = 11; const rn = () => (s = (s*16807) % 2147483647) / 2147483647;
+  for (let i=0; i<520; i++) { const a = rn()*2*PI, d = Math.sqrt(rn())*r*0.97; g.fillStyle = rn() < .5 ? 'rgba(140,200,140,.09)' : 'rgba(6,14,10,.28)'; g.beginPath(); g.arc(c+Math.cos(a)*d, c+Math.sin(a)*d, 1+rn()*2.4, 0, 2*PI); g.fill(); }
+  for (let i=0; i<46; i++) { const a = i/46*2*PI; g.fillStyle = i%2 ? '#3a4a40' : '#334238'; g.beginPath(); g.ellipse(c+Math.cos(a)*(r+k*.4), c+Math.sin(a)*(r+k*.4), k*1.25, k*.8, a, 0, 2*PI); g.fill(); }
+  const mw = g.createRadialGradient(c-r*.7, c-r*.8, 0, c-r*.7, c-r*.8, r*1.3); mw.addColorStop(0,'rgba(177,164,255,.14)'); mw.addColorStop(1,'rgba(177,164,255,0)'); g.fillStyle = mw; g.fillRect(0,0,S,S);
+}
+function unit(x, y, r, col, label, lc, letter){
+  const px = X(x), py = Y(y), pr = Math.max(5, r*k);
+  ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(px, py+pr*.5, pr*1.05, pr*.55, 0, 0, 2*PI); ctx.fill();
+  const g = ctx.createRadialGradient(px-pr*.35, py-pr*.45, pr*.1, px, py, pr); g.addColorStop(0, '#ffffff'); g.addColorStop(.25, col); g.addColorStop(1, hexA(col,.85));
+  ctx.fillStyle = g; circ(px, py, pr); ctx.fill(); ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.stroke();
+  if (letter) { ctx.fillStyle = '#0b1410'; ctx.font = `800 ${Math.max(9,pr*1.1)}px "Nunito Sans",sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, px, py+1); }
+  if (label) { ctx.font = '700 12px "Nunito Sans",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(5,10,8,.9)'; ctx.strokeText(label, px, py-pr-4); ctx.fillStyle = lc || '#e9f1ec'; ctx.fillText(label, px, py-pr-4); }
+}
+function drawHz(h){ const col = SC[h.school] || '#fff';
+  if (h.type === 'zone') { const x = X(h.x), y = Y(h.y), r = h.r*k;
+    if (!h.fired) { const f = Math.min(1, h.age/Math.max(h.tele,.01)); ctx.fillStyle = hexA(col,.1); circ(x,y,r); ctx.fill(); ctx.fillStyle = hexA(col,.35); circ(x,y,r*f); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = WARN; circ(x,y,r); ctx.stroke(); }
+    else if (h.age < h.tele + h.life) { ctx.fillStyle = hexA(col, h.aura ? .12 : .28); circ(x,y,r); ctx.fill(); ctx.setLineDash(h.aura ? [5,5] : []); ctx.lineWidth = 1.5; ctx.strokeStyle = hexA(col,.85); ctx.stroke(); ctx.setLineDash([]); }
+    if (h.flash > 0) { ctx.fillStyle = `rgba(255,255,255,${h.flash})`; circ(x,y,r); ctx.fill(); }
+  } else if (h.type === 'cone') { const x = X(h.x), y = Y(h.y);
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.arc(x, y, h.range*k, h.a-h.w, h.a+h.w); ctx.closePath();
+    if (!h.fired) { ctx.fillStyle = hexA(col, .12 + .25*Math.min(1,h.age/h.tele)); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = WARN; ctx.stroke(); }
+    else { ctx.fillStyle = h.flash > 0 ? `rgba(255,255,255,${h.flash+.15})` : hexA(col,.35); ctx.fill(); }
+  } else if (h.type === 'line') { const len = Math.hypot(h.x2-h.x, h.y2-h.y)*k, a = Math.atan2(h.y2-h.y, h.x2-h.x);
+    ctx.save(); ctx.translate(X(h.x), Y(h.y)); ctx.rotate(a); ctx.fillStyle = h.fired ? (h.flash > 0 ? 'rgba(255,255,255,.5)' : hexA(col,.3)) : hexA(col, .12 + .25*Math.min(1,h.age/h.tele)); ctx.fillRect(0, -h.w*k/2, len, h.w*k); if (!h.fired) { ctx.lineWidth = 2; ctx.strokeStyle = WARN; ctx.strokeRect(0, -h.w*k/2, len, h.w*k); } ctx.restore();
+  } else if (h.type === 'pull') { const x = X(h.x), y = Y(h.y), on = h.age >= h.tele;
+    for (let i=0; i<4; i++) { const rr = ((h.age*0.9 + i/4) % 1); ctx.strokeStyle = hexA(col, on ? .55*(1-rr) : .25); ctx.lineWidth = 2; circ(x, y, Math.min(h.rad, 18)*k*(1-rr)); ctx.stroke(); }
+    ctx.fillStyle = '#05030a'; circ(x, y, h.kill*k); ctx.fill(); ctx.strokeStyle = WARN; ctx.lineWidth = 2; ctx.stroke();
+  } else if (h.type === 'trap') { const x = X(h.x), y = Y(h.y), r = h.r*k;
+    ctx.setLineDash(h.armed ? [] : [3,4]); ctx.lineWidth = 2; ctx.strokeStyle = h.armed ? '#bfefff' : hexA(col,.6); circ(x,y,r); ctx.stroke(); ctx.setLineDash([]);
+    if (h.armed) { ctx.fillStyle = hexA(col,.35); ctx.fill(); for (let i=0; i<6; i++) { const a = i/6*2*PI; ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(x+Math.cos(a)*r, y+Math.sin(a)*r); ctx.stroke(); } }
+  } else if (h.type === 'chain') { ctx.setLineDash([6,5]); ctx.lineWidth = 2; ctx.strokeStyle = WARN; circ(X(h.x), Y(h.y), h.r*k); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = hexA(SC.nature,.08); ctx.fill();
+  } else if (h.type === 'soak') { const x = X(h.x), y = Y(h.y), r = h.r*k;
+    ctx.fillStyle = hexA(SC.nature,.2); circ(x,y,r); ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = SC.nature; ctx.stroke();
+    ctx.lineWidth = 5; ctx.strokeStyle = '#d9ffdc'; ctx.beginPath(); ctx.arc(x, y, r+5, -PI/2, -PI/2 + 2*PI*h.got/h.need); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(x, y, r+11, -PI/2, -PI/2 + 2*PI*(1-h.age/h.life)); ctx.stroke();
+  } else if (h.type === 'gaze') { const f = h.age/h.tele; ctx.lineWidth = 3; ctx.strokeStyle = hexA(SC.shadow, .4 + .5*f); circ(X(G.boss.x), Y(G.boss.y), (G.boss.r+1+f*2)*k); ctx.stroke();
+  } else if (h.type === 'reflect') { ctx.fillStyle = 'rgba(255,220,140,.18)'; circ(X(h.x), Y(h.y), 3.4*k); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#ffd98a'; ctx.stroke();
+  } else if (h.type === 'burst') { ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(255,211,107,.7)'; circ(X(G.boss.x), Y(G.boss.y), (G.boss.r+1.4)*k); ctx.stroke(); }
+}
+function render(){
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,S,S); ctx.drawImage(ground, 0, 0, S, S);
+  if (!G) return; const b = G.boss, p = G.p;
+  if (!b.hidden) { ctx.setLineDash([2,6]); ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(233,241,236,.22)'; ctx.font = '600 11px "Nunito Sans",sans-serif'; ctx.fillStyle = 'rgba(233,241,236,.45)'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const rr of [10,20]) { circ(X(b.x), Y(b.y), rr*k); ctx.stroke(); ctx.fillText(rr+' yd', X(b.x)+rr*k*0.71, Y(b.y)+rr*k*0.71); } ctx.setLineDash([]); }
+  const order = h => (h.aura || (h.fired && h.life > 0)) ? 0 : 1;
+  for (const h of G.hz.filter(h => order(h) === 0)) drawHz(h);
+  for (const h of G.hz.filter(h => order(h) === 1)) drawHz(h);
+  for (const a of G.allies) unit(a.x, a.y, .9, a.role === 'T' ? '#6aa7ff' : a.role === 'H' ? '#6fdc7a' : '#c9b6ff', null, null, a.role === 'D' ? '' : a.role);
+  const heal = G.allies.find(a => a.role === 'H'); if (G.cursed && heal) { ctx.lineWidth = 2; ctx.strokeStyle = SC.nature; circ(X(heal.x), Y(heal.y), 6*k); ctx.setLineDash([4,4]); ctx.stroke(); ctx.setLineDash([]); }
+  for (const a of G.adds) { unit(a.x, a.y, a.r, a.healing ? '#6fdc7a' : a.color, a.name, a.healing ? '#c8f5cd' : '#ffd2b3'); const w = 3*k, x = X(a.x)-w/2, y = Y(a.y)+a.r*k+5; ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, 4); ctx.fillStyle = '#ff6b5a'; ctx.fillRect(x, y, w*Math.max(0,a.hp/a.max), 4); }
+  for (const e of G.extra) { unit(e.x, e.y, e.r, e.color, e.name); if (e.shield) { ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; circ(X(e.x), Y(e.y), (e.r+1)*k); ctx.stroke(); } }
+  if (!b.hidden) unit(b.x, b.y, b.r, b.color, b.form ? `${b.name} (${b.form})` : b.name, '#ffe3b8');
+  for (const d of p.dots) if (d.ring) { ctx.lineWidth = 2; ctx.strokeStyle = d.color; ctx.setLineDash([5,4]); circ(X(p.x), Y(p.y), d.ring*k); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = hexA(d.color,.07); ctx.fill(); }
+  const px = X(p.x), py = Y(p.y), pr = 1.15*k, fa = Math.atan2(p.fy, p.fx);
+  ctx.fillStyle = 'rgba(255,233,168,.16)'; ctx.beginPath(); ctx.moveTo(px,py); ctx.arc(px, py, pr*3.2, fa-.45, fa+.45); ctx.closePath(); ctx.fill();
+  if (p.casting && G.running) { ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(111,220,122,.8)'; circ(px, py, pr+4+Math.sin(G.t*8)*1.5); ctx.stroke(); }
+  unit(p.x, p.y, 1.15, p.cocoon > 0 ? '#e8e2d0' : '#ffe9a8', 'You', '#ffe9a8');
+  if (p.stun > 0 || p.fear > 0 || p.cocoon > 0 || p.root > 0) { ctx.lineWidth = 3; ctx.strokeStyle = '#ff6b5a'; circ(px, py, pr+2); ctx.stroke(); }
+  if (G.dest) { ctx.strokeStyle = 'rgba(255,233,168,.6)'; ctx.lineWidth = 1.5; circ(X(G.dest.x), Y(G.dest.y), 5); ctx.stroke(); }
+  if (G.zap) { ctx.strokeStyle = '#ffe9a8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(X(G.zap.x), Y(G.zap.y)); ctx.stroke(); }
+  ctx.font = '800 14px "Nunito Sans",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  for (const f of G.fct) { ctx.globalAlpha = Math.max(0, 1-f.t); ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.strokeText(f.txt, X(f.x), Y(f.y)-f.t*30); ctx.fillStyle = f.c; ctx.fillText(f.txt, X(f.x), Y(f.y)-f.t*30); }
+  ctx.globalAlpha = 1;
+  if (G.fog) { const g = ctx.createRadialGradient(px, py, G.fog*k*.75, px, py, G.fog*k*1.35); g.addColorStop(0,'rgba(8,13,11,0)'); g.addColorStop(1,'rgba(8,13,11,.94)'); ctx.fillStyle = g; ctx.fillRect(0,0,S,S); }
+  if (G.paused && G.running) { ctx.fillStyle = 'rgba(5,10,8,.6)'; ctx.fillRect(0,0,S,S); ctx.fillStyle = '#e9f1ec'; ctx.font = '700 26px Cinzel,serif'; ctx.fillText('Paused: press P', S/2, S/2); }
+}
+
+/* ---------- HUD, panels, overlays ---------- */
+let lastChips = '';
+function hud(){ if (!G) return; const p = G.p;
+  $('timer').innerHTML = `${mmss(Math.min(30,G.t))} <small>/ 0:30</small>`;
+  $('hpFill').style.width = p.hp + '%'; $('hpFill').style.background = p.hp < 35 ? 'linear-gradient(90deg,#9e2f25,#ff6b5a)' : '';
+  $('hpTxt').textContent = 'HP ' + Math.ceil(p.hp);
+  const c = G.cast && G.t < G.cast.t0 + G.cast.dur ? G.cast : null;
+  $('castFill').style.width = c ? (100*(G.t-c.t0)/c.dur) + '%' : '0';
+  $('castTxt').textContent = c ? `${c.name} ${(c.t0+c.dur-G.t).toFixed(1)} s` : 'No cast';
+  $('upTxt').textContent = Math.round(100*G.up/Math.max(.01,G.t)) + '%';
+  const ch = [];
+  if (G.running) {
+    if (p.cocoon > 0) ch.push(['cc',`Cocooned ${p.cocoon.toFixed(1)}`]); else if (p.stun > 0) ch.push(['cc',`Stunned ${p.stun.toFixed(1)}`]);
+    if (p.fear > 0) ch.push(['cc','Feared']); if (p.root > 0 && p.root < 90) ch.push(['cc','Rooted']); else if (p.root >= 90) ch.push(['cc','Rooted by vine']);
+    if (p.silence > 0) ch.push(['cc',`Silenced ${p.silence.toFixed(1)}`]);
+    ch.push(p.casting ? ['cast', G.mult > 1 ? 'Casting x2' : 'Casting'] : ['', 'Moving, not casting']);
+    for (const d of p.dots) ch.push(['dot', d.left < 90 ? `${d.name} ${Math.max(0,d.left).toFixed(0)} s` : d.name]);
+  }
+  const html = ch.map(([k,t]) => `<span class="chip ${k}">${esc(t)}</span>`).join('');
+  if (html !== lastChips) { $('chips').innerHTML = html; lastChips = html; }
+}
+function renderList(){ const best = loadBest();
+  const L = $('list'); L.innerHTML = BOSSES.map((b,i) => `<button type="button" data-i="${i}" class="${i===cur?'on':''}" aria-current="${i===cur}"><span class="n">#${i}</span><span class="nm">${esc(b.name)}</span><span class="gr ${best[i]||''}">${best[i]||'–'}</span></button>`).join('');
+  const on = L.querySelector('.on'); if (on && L.scrollWidth > L.clientWidth) L.scrollTo({left: on.offsetLeft - 8});
+}
+function renderPanel(){ const b = BOSSES[cur];
+  $('panel').innerHTML = `<h3>${esc(b.name)}</h3><p class="meta">${esc(b.sub)}</p>` +
+    b.abil.map(([ic,n,j]) => `<div class="ab">${ICONS[ic] ? `<img src="${ICONS[ic]}" alt="" width="38" height="38">` : '<span class="ph"></span>'}<div><b>${esc(n)}</b><span>${esc(j)}</span></div></div>`).join('') +
+    `<div class="legend"><span><i style="background:#ffe9a8"></i>You</span><span><i style="background:#6aa7ff"></i>Tank (T)</span><span><i style="background:#6fdc7a"></i>Healer (H)</span><span><i style="background:#c9b6ff"></i>Other raiders</span><span><i style="background:none;border:2px solid ${WARN}"></i>Incoming hit</span><span><i style="background:${hexA(SC.nature,.5)}"></i>Ground effect</span></div>` +
+    `<p class="note">Damage is scaled to a 100 HP trainer, and healers restore 3 HP per second. Timings are shortened so each fight fits in 30 seconds.</p>`;
+}
+function showBrief(){ const b = BOSSES[cur];
+  $('ov').hidden = false;
+  $('ov').innerHTML = `<div class="card"><h2>${esc(b.name)}</h2><p class="meta">${esc(b.sub)} · 30 second drill</p><ol>${b.brief.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
+    <p class="ctl">Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows, or tap or click where to go. <kbd>Space</kbd> attacks the nearest add or breaks a cocoon. <kbd>P</kbd> pauses. You cast automatically while standing still.</p>
+    <div class="btns"><button class="go" type="button" id="startBtn">Start drill <kbd>Enter</kbd></button></div></div>`;
+  $('startBtn').onclick = start;
+}
+function showResult(){ const g = G.grade, col = {S:'#ffd36b',A:'#6fdc7a',B:'#8fdcff',C:'#c9b6ff',F:'#7a2a22'}[g];
+  const head = G.win ? 'Survived' : `Died at ${mmss(G.t)}`;
+  const why = G.win ? (g === 'S' ? 'Clean run. You would be fine on the real pull.' : 'You lived, but the mistakes below would cost the raid.') : `Killed by ${esc(G.src)}.`;
+  $('ov').hidden = false;
+  $('ov').innerHTML = `<div class="card"><div class="res"><div class="big" style="background:${col};color:${g==='F'?'#fff':'#0b1410'}">${g}</div><div><h2>${head}</h2><p class="meta" style="margin:6px 0 0">${why}</p></div></div>
+    <div class="stats"><div>HP left<b>${Math.ceil(G.p.hp)}</b></div><div>Casting uptime<b>${G.upPct}%</b></div><div>Avoidable damage<b>${Math.round(G.avoid)}</b></div><div>Unavoidable damage<b>${Math.round(G.unav)}</b></div></div>
+    ${G.mistakes.length ? `<ul class="miss">${G.mistakes.map(m => `<li><time>${mmss(m.t)}</time>${esc(m.txt)}</li>`).join('')}</ul>` : '<p class="clean">No mechanics failed.</p>'}
+    <div class="btns"><button class="go" type="button" id="retryBtn">Retry <kbd>R</kbd></button><button class="go alt" type="button" id="nextBtn">Next boss <kbd>N</kbd></button><button class="go alt" type="button" id="briefBtn">Brief</button></div></div>`;
+  $('retryBtn').onclick = () => { newGame(cur); start(); };
+  $('nextBtn').onclick = () => newGame((cur+1) % BOSSES.length);
+  $('briefBtn').onclick = () => newGame(cur);
+}
+function start(){ if (!G || G.running) return; if (G.over) { newGame(cur); } $('ov').hidden = true; G.running = true; cv.focus && cv.focus(); }
+
+/* ---------- loop, input, sizing ---------- */
+let last = 0;
+function frame(ts){
+  const dt = Math.min(0.05, (ts - (last || ts))/1000); last = ts;
+  if (G && G.running && !G.paused) {
+    G.t += dt;
+    while (G.ev.length && G.ev[0].t <= G.t && G.running) G.ev.shift().fn();
+    if (G.running) updBoss(dt);
+    if (G.running) updPlayer(dt);
+    if (G.running) updDots(dt);
+    if (G.running) updAdds(dt);
+    if (G.running) updHz(dt);
+    for (const f of G.fct) f.t += dt; G.fct = G.fct.filter(f => f.t < 1);
+    if (G.zap) { G.zap.t -= dt; if (G.zap.t <= 0) G.zap = null; }
+    if (G.t >= 30 && !G.over) finish(true);
+    hud();
+  }
+  render(); requestAnimationFrame(frame);
+}
+const KM = {ArrowLeft:'l', KeyA:'l', ArrowRight:'r', KeyD:'r', ArrowUp:'u', KeyW:'u', ArrowDown:'d', KeyS:'d'};
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,textarea')) return;
+  if (KM[e.code]) { keys.add(KM[e.code]); if (G && G.running) e.preventDefault(); }
+  else if (e.code === 'Space') { if (G && G.running) { e.preventDefault(); attack(); } }
+  else if (e.code === 'Enter' && G && !G.running && !G.over && !$('ov').hidden) { e.preventDefault(); start(); }
+  else if (e.code === 'KeyP' && G && G.running) G.paused = !G.paused;
+  else if (e.code === 'KeyR' && G && G.over) { newGame(cur); start(); }
+  else if (e.code === 'KeyN' && G && G.over) newGame((cur+1) % BOSSES.length);
+});
+addEventListener('keyup', e => { if (KM[e.code]) keys.delete(KM[e.code]); });
+addEventListener('blur', () => keys.clear());
+document.addEventListener('visibilitychange', () => { if (document.hidden && G && G.running) G.paused = true; });
+let down = false;
+const toWorld = e => { const r = cv.getBoundingClientRect(); return clampR({x:((e.clientX-r.left)/r.width*S - S/2)/k, y:((e.clientY-r.top)/r.height*S - S/2)/k}, 29); };
+cv.addEventListener('pointerdown', e => { if (!G || !G.running) return; down = true; G.dest = toWorld(e); try { cv.setPointerCapture(e.pointerId); } catch(_) {} });
+cv.addEventListener('pointermove', e => { if (down && G && G.running) G.dest = toWorld(e); });
+cv.addEventListener('pointerup', () => { down = false; });
+cv.addEventListener('pointercancel', () => { down = false; });
+$('act').addEventListener('click', attack);
+$('list').addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) newGame(+b.dataset.i); });
+function resize(){ const w = cv.clientWidth || 600; dpr = Math.min(2, devicePixelRatio || 1); S = w; cv.width = Math.round(w*dpr); cv.height = Math.round(w*dpr); k = S/(2*R+4); drawGround(); render(); }
+const ro = new ResizeObserver(resize); ro.observe($('field'));
+newGame(0); resize(); requestAnimationFrame(frame);
+window.__drill = {get G(){ return G; }, newGame, start, BOSSES};
+}
+</script>
+</body>
+</html>
